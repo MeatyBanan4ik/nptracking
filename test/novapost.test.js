@@ -101,6 +101,26 @@ test('rich update: current step as h2, planned unchecked, passed checked, rest c
   assert.match(html, /Очікувана доставка: <b>17 жовт\. 12:00<\/b>/);
 });
 
+test('delivered detected from Received* event code', () => {
+  const raw = { tracking: [{ event: 'ReceivedWarehouse', event_name: 'Отримано у відділенні 141', event_status: 'now', code: '9', date: '2026-10-16T14:56:15Z' }] };
+  assert.equal(normalizeTracking(raw, '1', NOW).delivered, true);
+  const raw2 = { tracking: [{ event: 'ReceivedCourier', event_name: 'Вручено', event_status: 'now', code: '', date: '2026-10-16T14:56:15Z' }] };
+  assert.equal(normalizeTracking(raw2, '1', NOW).delivered, true);
+});
+
+test('list hides delivered by default and shows them with all', () => {
+  const trackings = { A1: { name: 'Starlink', headline: 'Отримано', delivered: true, lastEventAt: '2026-10-16T14:56:15Z' }, B2: { headline: 'В дорозі' } };
+  const def = listRich(trackings, 5, 'Europe/Kyiv');
+  assert.doesNotMatch(def, /Starlink/);
+  assert.match(def, /<code>B2<\/code>/);
+  assert.match(def, /Активних: 1 &#183; інтервал 5 хв &#183; доставлених 1/);
+  const all = listRich(trackings, 5, 'Europe/Kyiv', { all: true });
+  assert.match(all, /✅ <b>Starlink<\/b>/);
+  const empty = listRich({ A1: trackings.A1 }, 5, 'Europe/Kyiv');
+  assert.match(empty, /Активних відправлень немає/);
+  assert.match(empty, /доставлених 1/);
+});
+
 test('rich list renders a table row per tracking', () => {
   const html = listRich({ A1: { name: 'Starlink', headline: 'Прибула в депо 3', lastEventAt: '2026-10-16T11:37:43Z' }, B2: { notFound: true } }, 5, 'Europe/Kyiv');
   assert.match(html, /<table bordered striped>/);

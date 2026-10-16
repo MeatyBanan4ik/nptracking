@@ -62,8 +62,10 @@ export function createBot({ store, tg, tracker, queue = null, ownerId, config, l
         return reply(`🗑 <code>${esc(number)}</code> прибрано.`);
       }
       case '/list':
-      case '/ls':
-        return replyRich(listRich(state.trackings, state.intervalMinutes, config.tz), listMessage(state.trackings, state.intervalMinutes, config.tz));
+      case '/ls': {
+        const all = /^(all|усі|все|всі)$/i.test(args[0] ?? '');
+        return replyRich(listRich(state.trackings, state.intervalMinutes, config.tz, { all }), listMessage(state.trackings, state.intervalMinutes, config.tz, { all }));
+      }
       case '/status':
       case '/info': {
         const number = args[0] ?? (Object.keys(state.trackings).length === 1 ? Object.keys(state.trackings)[0] : null);

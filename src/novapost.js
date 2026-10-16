@@ -139,7 +139,9 @@ export function normalizeTracking(raw, number, now = Date.now()) {
     : `${statusCode}|${statusDate?.toISOString() ?? ''}|${statusText}`;
 
   const doneRe = /отриман|одержан|вручен|delivered|received|повернен|returned|знищен/i;
-  const delivered = doneRe.test(headline) || doneRe.test(statusText) || /^(9|10|11)$/.test(statusCode);
+  // Код події Received* (ReceivedWarehouse, ReceivedCourier, ReceivedPostomat…) та статус-код 9 — вручено.
+  const delivered = doneRe.test(headline) || doneRe.test(statusText) || /^(9|10|11)$/.test(statusCode)
+    || /^Received/i.test(last?.code ?? '') || last?.code === '9';
 
   return {
     number: str(current?.number ?? data?.number ?? number),

@@ -37,16 +37,25 @@ export function statusMessage(num, name, t, tz) {
   return `${t.delivered ? '✅' : '📦'} ${label(num, name)}\n<b>${esc(t.headline)}</b>${eta}\n\n${routeBlock(t, tz, { maxActual: 50 })}`;
 }
 
-export function listMessage(trackings, intervalMinutes, tz) {
+// Розділяє на активні й доставлені; /list показує активні, /list all — усе.
+export function splitTrackings(trackings, { all = false } = {}) {
   const entries = Object.entries(trackings);
-  if (!entries.length) return `Список порожній. Надішли номер ТТН або /add &lt;номер&gt; [назва].\nІнтервал опитування: ${intervalMinutes} хв.`;
+  const delivered = entries.filter(([, t]) => t.delivered);
+  const shown = all ? entries : entries.filter(([, t]) => !t.delivered);
+  return { shown, hiddenDelivered: all ? 0 : delivered.length, active: entries.length - delivered.length };
+}
+
+export function listMessage(trackings, intervalMinutes, tz, { all = false } = {}) {
+  const { shown: entries, hiddenDelivered, active } = splitTrackings(trackings, { all });
+  const tail = hiddenDelivered ? `\nДоставлених: ${hiddenDelivered} — /list all` : '';
+  if (!entries.length) return `Активних відправлень немає. Надішли номер ТТН або /add &lt;номер&gt; [назва].${tail}\nІнтервал опитування: ${intervalMinutes} хв.`;
   const lines = entries.map(([num, tr]) => {
     const icon = tr.delivered ? '✅' : tr.notFound ? '❓' : '📦';
     const st = tr.headline ? ` — ${esc(tr.headline)}` : '';
     const when = tr.lastEventAt ? ` (${fmtDate(new Date(tr.lastEventAt), tz)})` : '';
     return `${icon} ${label(num, tr.name)}${st}${when}`;
   });
-  return `${lines.join('\n')}\n\nІнтервал опитування: ${intervalMinutes} хв. Перевірок: ${entries.filter(([, t]) => !t.delivered).length} активних.`;
+  return `${lines.join('\n')}\n\nІнтервал опитування: ${intervalMinutes} хв. Активних: ${active}.${tail}`;
 }
 
 export const HELP = [
@@ -55,7 +64,7 @@ export const HELP = [
   '',
   '/add &lt;номер&gt; [назва] — додати',
   '/del &lt;номер&gt; — прибрати',
-  '/list — усі відправлення',
+  '/list — активні відправлення; /list all — разом із доставленими',
   '/status &lt;номер&gt; — повний маршрут',
   '/check — перевірити все зараз',
   '/interval [хвилин] — показати або змінити інтервал опитування',
@@ -130,9 +139,10 @@ export function statusRich(num, name, t, tz) {
   return `${titleRich(num, name, icon)}${currentRich(t, tz)}<hr/>${routeRich(t, tz, { recent: 3 })}`;
 }
 
-export function listRich(trackings, intervalMinutes, tz) {
-  const entries = Object.entries(trackings);
-  if (!entries.length) return `<h3>📭 Список порожній</h3><p>Надішли номер ТТН або <code>/add номер назва</code>.</p><footer>Інтервал опитування: ${intervalMinutes} хв</footer>`;
+export function listRich(trackings, intervalMinutes, tz, { all = false } = {}) {
+  const { shown: entries, hiddenDelivered, active } = splitTrackings(trackings, { all });
+  const tail = hiddenDelivered ? ` &#183; доставлених ${hiddenDelivered} (<code>/list all</code>)` : '';
+  if (!entries.length) return `<h3>📭 Активних відправлень немає</h3><p>Надішли номер ТТН або <code>/add номер назва</code>.</p><footer>Інтервал опитування: ${intervalMinutes} хв${tail}</footer>`;
   const rows = entries.map(([num, tr]) => {
     const icon = tr.delivered ? '✅' : tr.notFound ? '❓' : '📦';
     const what = tr.name ? `<b>${esc(tr.name)}</b><br><code>${esc(num)}</code>` : `<code>${esc(num)}</code>`;
@@ -140,8 +150,7 @@ export function listRich(trackings, intervalMinutes, tz) {
     const when = tr.lastEventAt ? esc(fmtDate(new Date(tr.lastEventAt), tz)) : '';
     return `<tr><td>${icon} ${what}</td><td>${st}</td><td>${when}</td></tr>`;
   });
-  const active = entries.filter(([, t]) => !t.delivered).length;
-  return `<h3>📦 Відправлення</h3><table bordered striped><tr><th>Що</th><th>Статус</th><th>Коли</th></tr>${rows.join('')}</table><footer>Активних: ${active} &#183; інтервал ${intervalMinutes} хв</footer>`;
+  return `<h3>📦 ${all ? 'Усі відправлення' : 'Активні відправлення'}</h3><table bordered striped><tr><th>Що</th><th>Статус</th><th>Коли</th></tr>${rows.join('')}</table><footer>Активних: ${active} &#183; інтервал ${intervalMinutes} хв${tail}</footer>`;
 }
 
 export const HELP_RICH = [
@@ -150,7 +159,7 @@ export const HELP_RICH = [
   '<table bordered><tr><th>Команда</th><th>Що робить</th></tr>',
   '<tr><td><code>/add номер [назва]</code></td><td>додати</td></tr>',
   '<tr><td><code>/del номер</code></td><td>прибрати</td></tr>',
-  '<tr><td><code>/list</code></td><td>усі відправлення</td></tr>',
+  '<tr><td><code>/list</code> / <code>/list all</code></td><td>активні / разом із доставленими</td></tr>',
   '<tr><td><code>/status номер</code></td><td>повний маршрут</td></tr>',
   '<tr><td><code>/check</code></td><td>перевірити все зараз</td></tr>',
   '<tr><td><code>/interval [хв]</code></td><td>показати або змінити інтервал</td></tr>',
