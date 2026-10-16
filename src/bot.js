@@ -2,14 +2,31 @@
 import { fetchTracking, normalizeTracking } from './novapost.js';
 import { HELP, listMessage, statusMessage, esc } from './format.js';
 
-const TTN_RE = /^\d{10,20}$/;
+// Номер ТТН: 10–30 цифр, можна з пробілами/дефісами; міжнародні можуть містити літери (NP…UA).
+const TTN_RE = /^[A-Z0-9]{8,30}$/i;
+const HAS_DIGIT = /\d{6,}/;
+
+// Із тексту виділяє номер і назву: провідні групи цифр зливаються в номер
+// ("2045 1234 5678 90 Кросівки" → 20451234567890 + "Кросівки").
+export function parseNumberAndName(text) {
+  const tokens = String(text ?? '').trim().split(/\s+/).filter(Boolean);
+  if (!tokens.length) return { number: '', name: '' };
+  const first = tokens[0].replace(/-/g, '');
+  if (!/^[A-Z0-9]+$/i.test(first) || !/\d/.test(first)) return { number: '', name: tokens.join(' ') };
+  const parts = [first];
+  let i = 1;
+  if (/^\d+$/.test(first)) {
+    while (i < tokens.length && /^\d+$/.test(tokens[i])) { parts.push(tokens[i]); i++; }
+  }
+  return { number: parts.join('').toUpperCase(), name: tokens.slice(i).join(' ').trim() };
+}
 
 export function createBot({ store, tg, tracker, ownerId, config, log = console }) {
   const { state } = store;
-  const reply = (text) => tg.sendMessage(ownerId, text);
+  const reply = (text) => { log.log(`[bot] → ${String(text).replace(/\s+/g, ' ').slice(0, 160)}`); return tg.sendMessage(ownerId, text); };
 
   async function add(number, name) {
-    if (!TTN_RE.test(number)) return reply(`Номер ТТН — це 10–20 цифр, а не <code>${esc(number)}</code>.`);
+    if (!TTN_RE.test(number) || !HAS_DIGIT.test(number)) return reply(`Не схоже на номер ТТН: <code>${esc(number)}</code>. Очікую 10–30 цифр (можна з пробілами).`);
     if (state.trackings[number]) {
       if (name && state.trackings[number].name !== name) {
         state.trackings[number].name = name;
@@ -30,14 +47,14 @@ export function createBot({ store, tg, tracker, ownerId, config, log = console }
       case '/help':
         return reply(HELP);
       case '/add': {
-        const [number, ...rest] = args;
+        const { number, name } = parseNumberAndName(args.join(' '));
         if (!number) return reply('Вкажи номер: /add 20451234567890 [назва]');
-        return add(number, rest.join(' ').trim());
+        return add(number, name);
       }
       case '/del':
       case '/rm':
       case '/remove': {
-        const number = args[0];
+        const number = parseNumberAndName(args.join(' ')).number;
         if (!number || !state.trackings[number]) return reply(`Не знаю такого номера: <code>${esc(number ?? '')}</code>. Дивись /list.`);
         delete state.trackings[number];
         store.save();
@@ -100,15 +117,15 @@ export function createBot({ store, tg, tracker, ownerId, config, log = console }
       return;
     }
     const text = msg.text.trim();
+    log.log(`[bot] ← ${text.slice(0, 200)}`);
     if (text.startsWith('/')) {
       const [cmdRaw, ...args] = text.split(/\s+/);
       const cmd = cmdRaw.replace(/@\w+$/, '').toLowerCase();
       return handleCommand(cmd, args, text);
     }
-    // Голий номер (можна з назвою після пробілу) — додаємо.
-    const [first, ...rest] = text.split(/\s+/);
-    const number = first.replace(/\s/g, '');
-    if (TTN_RE.test(number)) return add(number, rest.join(' ').trim());
+    // Голий номер (можна з пробілами і назвою після) — додаємо.
+    const { number, name } = parseNumberAndName(text);
+    if (number && HAS_DIGIT.test(number)) return add(number, name);
     return reply(`Не схоже на номер ТТН. ${HELP}`);
   }
 

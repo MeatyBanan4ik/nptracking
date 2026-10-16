@@ -44,3 +44,18 @@ test('/interval validates and applies', async () => {
   await h.msg('/interval 2h');
   assert.equal(h.tracker.interval, 120);
 });
+
+import { parseNumberAndName } from '../src/bot.js';
+test('parseNumberAndName handles spaces, dashes, letters and names', () => {
+  assert.deepEqual(parseNumberAndName('2045 1234 5678 90 Кросівки'), { number: '20451234567890', name: 'Кросівки' });
+  assert.deepEqual(parseNumberAndName('20451234567890'), { number: '20451234567890', name: '' });
+  assert.deepEqual(parseNumberAndName('2045-1234-5678-90 ноут'), { number: '20451234567890', name: 'ноут' });
+  assert.deepEqual(parseNumberAndName('NP123456789UA Посилка з Польщі'), { number: 'NP123456789UA', name: 'Посилка з Польщі' });
+  assert.deepEqual(parseNumberAndName('привіт'), { number: '', name: 'привіт' });
+});
+
+test('spaced number is added', async () => {
+  const h = harness();
+  await h.msg('2045 1234 5678 90');
+  assert.ok(h.store.state.trackings['20451234567890']);
+});
