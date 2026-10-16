@@ -45,6 +45,6 @@ npm run track -- 20451234567890   # разова перевірка без Teleg
 
 ## Структура
 
-- `src/novapost.js` — HTTP-клієнт і нормалізація відповіді (поля шукаються мʼяко: `currentStatus`, `detailsTracking`/`historyOnlineTracking`, інакше будь-який масив подій із датою й описом).
+- `src/novapost.js` — HTTP-клієнт і нормалізація відповіді. Реальна форма `site/v.1.0`: `tracking[]` з `event_name` (текст), `event_status` (`passed` / `now` / `future`), `settlement_name`, `division_name`, `date`; `scheduled_delivery_date` зверху. Поля шукаються мʼяко, camelCase-варіант із api-portal теж підходить.
 - `src/tracker.js` — цикл опитування, детекція змін, повідомлення.
 - `src/bot.js` — команди; `src/format.js` — тексти; `src/telegram.js` — Bot API через fetch, long polling.

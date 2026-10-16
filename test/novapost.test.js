@@ -50,6 +50,28 @@ test('delivered is detected from the headline', () => {
   assert.equal(normalizeTracking(raw, '1', NOW).delivered, true);
 });
 
+test('real site/v.1.0 shape: event_name, event_status now/future, snake_case places', () => {
+  const raw = {
+    number: '20700722364513', scheduled_delivery_date: '2026-10-17T09:00:00.000000Z',
+    tracking: [
+      { event: 'DepartureSenderCityDepot', event_name: 'Виїхала з депо 3', event_status: 'passed', code: '5', date: '2026-10-15T17:23:31.000000Z', settlement_name: 'Львів', division_name: 'депо 3' },
+      { event: 'ArrivalDestinationDepot', event_name: 'Прибула в депо 3', event_status: 'now', code: '6', date: '2026-10-16T11:37:43.000000Z', settlement_name: 'Одеса', division_name: 'депо 3' },
+      { event: 'DepartureDestinationDepotFuture', event_name: 'Виїде з депо 3', event_status: 'future', code: '', date: '2026-10-17T08:05:00.000000Z', settlement_name: 'Одеса', division_name: 'депо 3' },
+      { event: 'InCityRecipientPlanFuture', event_name: 'Прибуде до відділення 141', event_status: 'future', code: '', date: '2026-10-17T09:00:00.000000Z', settlement_name: 'Одеса', division_name: 'відділення 141' },
+    ],
+  };
+  const t = normalizeTracking(raw, 'ST0000000176743631NPG', NOW);
+  assert.equal(t.headline, 'Прибула в депо 3');
+  assert.equal(t.last.place, 'Одеса');
+  assert.equal(t.last.division, 'депо 3');
+  assert.deepEqual(t.planned.map((e) => e.text), ['Виїде з депо 3', 'Прибуде до відділення 141']);
+  assert.equal(t.scheduledDate.toISOString(), '2026-10-17T09:00:00.000Z');
+  const msg = updateMessage('ST0000000176743631NPG', null, t, 'Europe/Kyiv');
+  assert.match(msg, /🟢 Прибула в депо 3 <i>\(Одеса, депо 3\)<\/i> — 16 жовт\. 14:37/);
+  assert.match(msg, /○ Прибуде до відділення 141 .* — 17 жовт\. 12:00/);
+  assert.doesNotMatch(msg, /ArrivalDestinationDepot|Future/);
+});
+
 test('parseDate handles dd.mm.yyyy HH:mm', () => {
   assert.equal(parseDate('16.10.2026 14:37').getDate(), 16);
   assert.equal(parseDate(''), null);

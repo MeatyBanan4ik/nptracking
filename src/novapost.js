@@ -1,9 +1,11 @@
 // Клиент публичного API сайта novapost.com и нормализация ответа.
-// Ожидаемая форма (как в api-portal.novapost.com, метод FullTracking):
-//   currentStatus { number, statusCode, status, statusDate, scheduledDate, ... }
-//   detailsTracking[] { event, eventStatus, code, divisionName, settlementName, date }   — полный маршрут, вкл. будущие шаги
-//   historyOnlineTracking[] — то же без будущих событий
-// Поля ищем мягко: если сайт переименует что-то, парсер постарается подобрать аналог.
+// Реальная форма ответа site/v.1.0 (снято с живого номера):
+//   { number, sender, recipient, scheduled_delivery_date,
+//     tracking: [{ event: 'ArrivalDestinationDepot', event_name: 'Прибула в депо 3',
+//                  event_status: 'passed' | 'now' | 'future', code, date, settlement_name, division_name, ... }],
+//     parcels: [...], alternative_numbers: [...] }
+// Публичная документация (api-portal, FullTracking) описывает camelCase-вариант: currentStatus,
+// detailsTracking[{ event, eventStatus, divisionName, settlementName }]. Поля ищем мягко — подходят оба.
 
 export class NotFoundError extends Error {
   constructor(number) { super(`Відправлення ${number} не знайдено`); this.name = 'NotFoundError'; }
@@ -29,10 +31,10 @@ export async function fetchTracking(number, { apiUrl, fetchImpl = fetch, timeout
   }
 }
 
-const EVENT_TEXT_KEYS = ['event', 'eventName', 'status', 'statusName', 'description', 'title', 'name', 'text'];
-const DATE_KEYS = ['date', 'eventDate', 'statusDate', 'dateTime', 'createdAt', 'time'];
-const PLACE_KEYS = ['settlementName', 'cityName', 'city', 'settlement', 'location'];
-const DIVISION_KEYS = ['divisionName', 'division', 'warehouse', 'warehouseName'];
+const EVENT_TEXT_KEYS = ['event_name', 'eventName', 'statusName', 'status_name', 'status', 'description', 'title', 'name', 'text', 'event'];
+const DATE_KEYS = ['date', 'eventDate', 'event_date', 'statusDate', 'status_date', 'dateTime', 'createdAt', 'time'];
+const PLACE_KEYS = ['settlement_name', 'settlementName', 'cityName', 'city', 'settlement', 'location'];
+const DIVISION_KEYS = ['division_name', 'divisionName', 'division', 'warehouse', 'warehouseName'];
 
 const pick = (obj, keys) => {
   if (!obj || typeof obj !== 'object') return undefined;
@@ -94,9 +96,11 @@ function findEventArray(root) {
 }
 
 function isFutureEvent(raw, date, now) {
-  const es = str(raw.eventStatus ?? raw.type ?? raw.state).toLowerCase();
+  const es = str(raw.event_status ?? raw.eventStatus ?? raw.type ?? raw.state).toLowerCase();
   if (/future|plan|forecast|expect|прогноз|план|очік|майбут/.test(es)) return true;
-  if (/done|past|actual|complet|fact|факт|викон/.test(es)) return false;
+  if (/^(now|passed)$|done|past|actual|complet|fact|факт|викон/.test(es)) return false;
+  // Код події виду *Future без явного статусу
+  if (/Future$/.test(str(raw.event))) return true;
   return !!date && date.getTime() > now + 5 * 60_000;
 }
 
@@ -107,7 +111,8 @@ export function normalizeTracking(raw, number, now = Date.now()) {
     const date = parseDate(pick(e, DATE_KEYS));
     return {
       text: str(pick(e, EVENT_TEXT_KEYS)),
-      code: str(e.code ?? e.statusCode ?? e.eventCode),
+      code: str(e.code ?? e.statusCode ?? e.eventCode) || str(e.event),
+      now: str(e.event_status ?? e.eventStatus).toLowerCase() === 'now',
       place: str(pick(e, PLACE_KEYS)),
       division: str(pick(e, DIVISION_KEYS)),
       date,
@@ -119,14 +124,14 @@ export function normalizeTracking(raw, number, now = Date.now()) {
   events.sort((a, b) => (a.date?.getTime() ?? 0) - (b.date?.getTime() ?? 0));
   const actual = events.filter((e) => !e.future);
   const planned = events.filter((e) => e.future);
-  const last = actual.at(-1) ?? null;
+  const last = actual.find((e) => e.now) ?? actual.at(-1) ?? null;
 
   const statusText = typeof current === 'object'
     ? str(pick(current, ['status', 'statusName', 'description', 'name', 'text']))
     : str(current);
   const statusCode = typeof current === 'object' ? str(current?.statusCode ?? current?.code) : '';
   const statusDate = typeof current === 'object' ? parseDate(pick(current, DATE_KEYS)) : null;
-  const scheduledDate = typeof current === 'object' ? parseDate(current?.scheduledDate ?? current?.estimatedDeliveryDate) : null;
+  const scheduledDate = parseDate(data?.scheduled_delivery_date ?? data?.scheduledDeliveryDate ?? current?.scheduledDate ?? current?.estimatedDeliveryDate);
 
   const headline = last?.text || statusText || 'Статус невідомий';
   const key = last
