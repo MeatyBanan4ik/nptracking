@@ -4,10 +4,15 @@
   "private": true,
   "type": "module",
   "description": "Nova Post shipment tracker with a Telegram bot for the owner",
-  "engines": { "node": ">=22.0.0" },
+  "engines": {
+    "node": ">=22.0.0"
+  },
   "scripts": {
     "start": "node --env-file-if-exists=.env src/main.js",
     "track": "node --env-file-if-exists=.env src/main.js --track",
     "test": "node --test"
+  },
+  "dependencies": {
+    "playwright-core": "1.64.1"
   }
 }

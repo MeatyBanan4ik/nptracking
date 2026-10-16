@@ -21,7 +21,7 @@ export function parseNumberAndName(text) {
   return { number: parts.join('').toUpperCase(), name: tokens.slice(i).join(' ').trim() };
 }
 
-export function createBot({ store, tg, tracker, ownerId, config, log = console }) {
+export function createBot({ store, tg, tracker, queue = null, ownerId, config, log = console }) {
   const { state } = store;
   const reply = (text) => { log.log(`[bot] → ${String(text).replace(/\s+/g, ' ').slice(0, 160)}`); return tg.sendMessage(ownerId, text); };
   const replyRich = (html, fallback) => { log.log(`[bot] ⇒ ${html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').slice(0, 160)}`); return tg.sendRich(ownerId, html, fallback); };
@@ -90,6 +90,52 @@ export function createBot({ store, tg, tracker, ownerId, config, log = console }
         }
         tracker.setInterval(minutes);
         return reply(`⏱ Інтервал опитування тепер ${minutes} хв.`);
+      }
+      case '/queue':
+      case '/q': {
+        if (!queue) return reply('Моніторинг е-черги не налаштовано.');
+        const q = queue.state;
+        const sub = (args[0] ?? '').toLowerCase();
+        const fmtWhen = (iso) => (iso ? new Date(iso).toLocaleString('uk-UA', { timeZone: config.tz, day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—');
+        if (!sub || sub === 'status') {
+          const html = [
+            `<h3>🛂 Е-черга</h3>`,
+            `<p>${esc(config.equeue.label)}</p>`,
+            `<table bordered>`,
+            `<tr><td>Стан</td><td>${q.enabled ? '<b>увімкнено</b>' : 'вимкнено'}</td></tr>`,
+            `<tr><td>Інтервал</td><td>${q.intervalMinutes} хв</td></tr>`,
+            `<tr><td>Остання перевірка</td><td>${esc(fmtWhen(q.lastCheckedAt))}</td></tr>`,
+            `<tr><td>Результат</td><td>${q.lastError ? `⚠️ ${esc(q.lastError)}` : q.lastCount == null ? '—' : q.lastCount ? `<b>${q.lastCount}</b> вільних` : 'порожньо'}</td></tr>`,
+            q.lastFoundAt ? `<tr><td>Востаннє знаходив</td><td>${esc(fmtWhen(q.lastFoundAt))}</td></tr>` : '',
+            `</table>`,
+            `<footer>/queue on &#183; /queue off &#183; /queue interval 10 &#183; /queue check</footer>`,
+          ].join('');
+          const plain = `🛂 Е-черга: ${q.enabled ? 'увімкнено' : 'вимкнено'}, інтервал ${q.intervalMinutes} хв, остання перевірка ${fmtWhen(q.lastCheckedAt)}${q.lastError ? `, помилка: ${esc(q.lastError)}` : ''}.\n/queue on · /queue off · /queue interval 10 · /queue check`;
+          return replyRich(html, plain);
+        }
+        if (sub === 'on' || sub === 'start') {
+          if (q.enabled) { await reply(`Е-черга вже увімкнена (кожні ${q.intervalMinutes} хв). Перевіряю зараз…`); return queue.check({ manual: true }); }
+          await reply(`🛂 Е-черга увімкнена: перевіряю кожні ${q.intervalMinutes} хв, зараз — перша перевірка (Chrome може стартувати до хвилини).`);
+          return queue.enable();
+        }
+        if (sub === 'off' || sub === 'stop') {
+          await queue.disable();
+          return reply('🛂 Е-черга вимкнена.');
+        }
+        if (sub === 'check' || sub === 'now') {
+          return queue.check({ manual: true });
+        }
+        if (sub === 'interval') {
+          if (!args[1]) return reply(`Інтервал е-черги: ${q.intervalMinutes} хв. Змінити: /queue interval 10`);
+          const m = args[1].match(/^(\d+)\s*(h|г|год)?$/i);
+          const minutes = m ? Number(m[1]) * (m[2] ? 60 : 1) : NaN;
+          if (!Number.isFinite(minutes) || minutes < config.minIntervalMinutes || minutes > config.maxIntervalMinutes) {
+            return reply(`Інтервал — ціле число хвилин від ${config.minIntervalMinutes} до ${config.maxIntervalMinutes} (або, наприклад, 2h).`);
+          }
+          queue.setInterval(minutes);
+          return reply(`⏱ Інтервал е-черги тепер ${minutes} хв${q.enabled ? '' : ' (моніторинг зараз вимкнено, /queue on)'}.`);
+        }
+        return reply('Команди е-черги: /queue — стан, /queue on, /queue off, /queue interval <хв>, /queue check');
       }
       case '/raw': {
         const number = args[0];

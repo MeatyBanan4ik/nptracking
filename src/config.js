@@ -14,6 +14,14 @@ export const config = {
   tz: env.TZ_NAME ?? 'Europe/Kyiv',
   minIntervalMinutes: 1,
   maxIntervalMinutes: 24 * 60,
+  equeue: {
+    url: env.EQUEUE_URL ?? 'https://odesa3.pasport.org.ua/solutions/e-queue',
+    centerId: env.EQUEUE_CENTER_ID ?? '19',
+    serviceId: env.EQUEUE_SERVICE_ID ?? '4',
+    label: env.EQUEUE_LABEL ?? 'Одеса, вул. Європейська 27/1 — закордонний паспорт / ID-картка',
+    defaultIntervalMinutes: int('EQUEUE_INTERVAL_MINUTES', 5),
+    profileDir: env.EQUEUE_PROFILE_DIR ?? `${env.DATA_DIR ?? './data'}/chrome-profile`,
+  },
 };
 
 export function assertConfig() {

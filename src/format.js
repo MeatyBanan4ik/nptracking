@@ -60,6 +60,10 @@ export const HELP = [
   '/check — перевірити все зараз',
   '/interval [хвилин] — показати або змінити інтервал опитування',
   '/raw &lt;номер&gt; — сира відповідь API (для налагодження)',
+  '',
+  '<b>Е-черга паспортного сервісу</b>',
+  '/queue — стан; /queue on | off — увімкнути/вимкнути',
+  '/queue interval &lt;хв&gt; — окремий інтервал; /queue check — перевірити зараз',
 ].join('\n');
 
 // ---------- Rich Messages (sendRichMessage, html) ----------
@@ -152,4 +156,12 @@ export const HELP_RICH = [
   '<tr><td><code>/interval [хв]</code></td><td>показати або змінити інтервал</td></tr>',
   '<tr><td><code>/raw номер</code></td><td>сира відповідь API</td></tr>',
   '</table>',
+  '<h4>Е-черга паспортного сервісу</h4>',
+  '<table bordered><tr><th>Команда</th><th>Що робить</th></tr>',
+  '<tr><td><code>/queue</code></td><td>стан моніторингу</td></tr>',
+  '<tr><td><code>/queue on</code> / <code>off</code></td><td>увімкнути / вимкнути</td></tr>',
+  '<tr><td><code>/queue interval хв</code></td><td>окремий інтервал</td></tr>',
+  '<tr><td><code>/queue check</code></td><td>перевірити зараз</td></tr>',
+  '</table>',
+  '<p>Коли зʼявляться вільні дні &mdash; надішлю список і вимкну моніторинг.</p>',
 ].join('');

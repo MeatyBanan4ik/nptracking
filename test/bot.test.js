@@ -12,10 +12,17 @@ function harness() {
     async checkAll() { return { checked: Object.keys(store.state.trackings).length, changed: 0 }; },
     setInterval(m) { this.interval = m; store.state.intervalMinutes = m; },
   };
-  const config = { tz: 'Europe/Kyiv', minIntervalMinutes: 1, maxIntervalMinutes: 1440, apiUrl: 'http://x' };
-  const bot = createBot({ store, tg, tracker, ownerId: '42', config, log: { log() {}, error() {} } });
+  const config = { tz: 'Europe/Kyiv', minIntervalMinutes: 1, maxIntervalMinutes: 1440, apiUrl: 'http://x', equeue: { label: 'Одеса', url: 'http://q' } };
+  const queue = {
+    state: { enabled: false, intervalMinutes: 5 }, calls: [],
+    async enable() { this.state.enabled = true; this.calls.push('enable'); },
+    async disable() { this.state.enabled = false; this.calls.push('disable'); },
+    async check() { this.calls.push('check'); return { slots: [] }; },
+    setInterval(m) { this.state.intervalMinutes = m; this.calls.push(`interval:${m}`); },
+  };
+  const bot = createBot({ store, tg, tracker, queue, ownerId: '42', config, log: { log() {}, error() {} } });
   const msg = (text, from = 42) => bot.onUpdate({ message: { text, from: { id: from }, chat: { id: from } } });
-  return { sent, store, tracker, msg };
+  return { sent, store, tracker, queue, msg };
 }
 
 test('ignores anyone but the owner', async () => {
@@ -58,4 +65,21 @@ test('spaced number is added', async () => {
   const h = harness();
   await h.msg('2045 1234 5678 90');
   assert.ok(h.store.state.trackings['20451234567890']);
+});
+
+test('/queue on/off/interval/check drive the watcher separately from tracking interval', async () => {
+  const h = harness();
+  await h.msg('/queue');
+  assert.match(h.sent.at(-1), /вимкнено/);
+  await h.msg('/queue interval 15');
+  assert.equal(h.queue.state.intervalMinutes, 15);
+  assert.equal(h.store.state.intervalMinutes, 2); // інтервал ТТН не зачеплено
+  await h.msg('/queue on');
+  assert.ok(h.queue.calls.includes('enable'));
+  await h.msg('/queue check');
+  assert.ok(h.queue.calls.includes('check'));
+  await h.msg('/queue off');
+  assert.equal(h.queue.state.enabled, false);
+  await h.msg('/queue interval 0');
+  assert.match(h.sent.at(-1), /від 1 до 1440/);
 });

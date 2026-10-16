@@ -3,6 +3,8 @@ import { createStore } from './store.js';
 import { createTelegram } from './telegram.js';
 import { createTracker } from './tracker.js';
 import { createBot } from './bot.js';
+import { createEqueueClient } from './equeue.js';
+import { createQueueWatcher } from './queueWatcher.js';
 import { fetchTracking, normalizeTracking } from './novapost.js';
 import { statusMessage } from './format.js';
 
@@ -25,19 +27,27 @@ async function main() {
   const store = createStore(config.dataDir, { intervalMinutes: config.defaultIntervalMinutes });
   const tg = createTelegram(config.botToken);
   const tracker = createTracker({ store, tg, ownerId: config.ownerId, config });
-  const bot = createBot({ store, tg, tracker, ownerId: config.ownerId, config });
+  const client = createEqueueClient({ ...config.equeue });
+  const queue = createQueueWatcher({ store, tg, client, ownerId: config.ownerId, config });
+  const bot = createBot({ store, tg, tracker, queue, ownerId: config.ownerId, config });
 
   const me = await tg.call('getMe', {}, { timeoutMs: 15_000 });
   const n = Object.keys(store.state.trackings).length;
-  console.log(`nptracking: бот @${me.username}, власник ${config.ownerId}, ТТН у списку: ${n}, інтервал ${store.state.intervalMinutes} хв, state: ${store.file}`);
+  console.log(`nptracking: бот @${me.username}, власник ${config.ownerId}, ТТН у списку: ${n}, інтервал ${store.state.intervalMinutes} хв, е-черга: ${queue.state.enabled ? `увімкнена, ${queue.state.intervalMinutes} хв` : 'вимкнена'}, state: ${store.file}`);
 
   const ac = new AbortController();
-  const shutdown = (sig) => { console.log(`\n${sig}: зупиняюсь`); tracker.stop(); ac.abort(); setTimeout(() => process.exit(0), 500).unref(); };
+  const shutdown = (sig) => {
+    console.log(`\n${sig}: зупиняюсь`);
+    tracker.stop(); ac.abort();
+    queue.stop().catch(() => {}).finally(() => process.exit(0));
+    setTimeout(() => process.exit(0), 5000).unref();
+  };
   process.on('SIGINT', () => shutdown('SIGINT'));
   process.on('SIGTERM', () => shutdown('SIGTERM'));
 
   // Перша перевірка одразу (зміни, що сталися поки бот лежав, прилетять), далі за інтервалом.
   tracker.checkAll().catch((err) => console.error('[initial check]', err)).finally(() => tracker.schedule());
+  queue.start();
   await tg.poll(bot.onUpdate, { signal: ac.signal });
 }
 
