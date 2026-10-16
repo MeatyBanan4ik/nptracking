@@ -1,6 +1,6 @@
 // Обробка команд. Відповідаємо лише власнику, решту ігноруємо мовчки.
 import { fetchTracking, normalizeTracking } from './novapost.js';
-import { HELP, listMessage, statusMessage, esc } from './format.js';
+import { HELP, HELP_RICH, listMessage, listRich, statusMessage, statusRich, esc } from './format.js';
 
 // Номер ТТН: 10–30 цифр, можна з пробілами/дефісами; міжнародні можуть містити літери (NP…UA).
 const TTN_RE = /^[A-Z0-9]{8,30}$/i;
@@ -24,6 +24,7 @@ export function parseNumberAndName(text) {
 export function createBot({ store, tg, tracker, ownerId, config, log = console }) {
   const { state } = store;
   const reply = (text) => { log.log(`[bot] → ${String(text).replace(/\s+/g, ' ').slice(0, 160)}`); return tg.sendMessage(ownerId, text); };
+  const replyRich = (html, fallback) => { log.log(`[bot] ⇒ ${html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').slice(0, 160)}`); return tg.sendRich(ownerId, html, fallback); };
 
   async function add(number, name) {
     if (!TTN_RE.test(number) || !HAS_DIGIT.test(number)) return reply(`Не схоже на номер ТТН: <code>${esc(number)}</code>. Очікую 10–30 цифр (можна з пробілами).`);
@@ -45,7 +46,7 @@ export function createBot({ store, tg, tracker, ownerId, config, log = console }
     switch (cmd) {
       case '/start':
       case '/help':
-        return reply(HELP);
+        return replyRich(HELP_RICH, HELP);
       case '/add': {
         const { number, name } = parseNumberAndName(args.join(' '));
         if (!number) return reply('Вкажи номер: /add 20451234567890 [назва]');
@@ -62,7 +63,7 @@ export function createBot({ store, tg, tracker, ownerId, config, log = console }
       }
       case '/list':
       case '/ls':
-        return reply(listMessage(state.trackings, state.intervalMinutes, config.tz));
+        return replyRich(listRich(state.trackings, state.intervalMinutes, config.tz), listMessage(state.trackings, state.intervalMinutes, config.tz));
       case '/status':
       case '/info': {
         const number = args[0] ?? (Object.keys(state.trackings).length === 1 ? Object.keys(state.trackings)[0] : null);
@@ -71,7 +72,7 @@ export function createBot({ store, tg, tracker, ownerId, config, log = console }
         try {
           const raw = await fetchTracking(number, { apiUrl: config.apiUrl });
           const t = normalizeTracking(raw, number);
-          return reply(statusMessage(number, tr?.name, t, config.tz));
+          return replyRich(statusRich(number, tr?.name, t, config.tz), statusMessage(number, tr?.name, t, config.tz));
         } catch (err) {
           return reply(`⚠️ <code>${esc(number)}</code>: ${esc(err.message)}`);
         }
@@ -126,7 +127,7 @@ export function createBot({ store, tg, tracker, ownerId, config, log = console }
     // Голий номер (можна з пробілами і назвою після) — додаємо.
     const { number, name } = parseNumberAndName(text);
     if (number && HAS_DIGIT.test(number)) return add(number, name);
-    return reply(`Не схоже на номер ТТН. ${HELP}`);
+    return replyRich(`<p>Не схоже на номер ТТН.</p>${HELP_RICH}`, `Не схоже на номер ТТН. ${HELP}`);
   }
 
   return { onUpdate };

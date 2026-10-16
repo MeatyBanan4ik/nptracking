@@ -5,7 +5,7 @@ import { createBot } from '../src/bot.js';
 function harness() {
   const sent = [];
   const store = { state: { intervalMinutes: 2, trackings: {} }, save() {} };
-  const tg = { sendMessage: async (_id, text) => { sent.push(text); }, sendDocument: async () => {} };
+  const tg = { sendMessage: async (_id, text) => { sent.push(text); }, sendRich: async (_id, _html, fallback) => { sent.push(fallback); }, sendDocument: async () => {} };
   const tracker = {
     interval: null,
     async checkOne() { return { changed: false, t: { delivered: false } }; },

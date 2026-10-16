@@ -1,6 +1,6 @@
 // Цикл опитування: перевіряє всі активні ТТН, шле власнику зміни.
 import { fetchTracking, normalizeTracking, NotFoundError } from './novapost.js';
-import { updateMessage, esc } from './format.js';
+import { updateMessage, updateRich, esc } from './format.js';
 
 export function createTracker({ store, tg, ownerId, config, log = console }) {
   const { state } = store;
@@ -51,7 +51,7 @@ export function createTracker({ store, tg, ownerId, config, log = console }) {
     snapshot(tr, t);
     store.save();
     if (notify && (changed || !wasFound)) {
-      await tg.sendMessage(ownerId, updateMessage(number, tr.name, t, config.tz));
+      await tg.sendRich(ownerId, updateRich(number, tr.name, t, config.tz), updateMessage(number, tr.name, t, config.tz));
     }
     return { changed, t };
   }

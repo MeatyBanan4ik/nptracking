@@ -88,3 +88,29 @@ test('update message renders planned (○) above actual (🟢/●)', () => {
   assert.ok(idx(/🟢 Прибула в депо 3/) < idx(/● Виїхала з депо 2/));
   assert.match(msg, /Очікувана доставка: 17 жовт\. 12:00/);
 });
+
+import { updateRich, listRich, plural } from '../src/format.js';
+test('rich update: current step as h2, planned unchecked, passed checked, rest collapsed', () => {
+  const t = normalizeTracking(sample, '20451234567890', NOW);
+  const html = updateRich('20451234567890', 'Кросівки', t, 'Europe/Kyiv');
+  assert.match(html, /<h3>📦 Кросівки<\/h3><p><code>20451234567890<\/code><\/p>/);
+  assert.match(html, /<h2>Прибула в депо 3<\/h2>/);
+  assert.match(html, /<h4>Далі<\/h4><ul><li><input type="checkbox">Виїде з депо 3/);
+  assert.match(html, /<li><input type="checkbox" checked><b>Прибула в депо 3<\/b>/);
+  assert.doesNotMatch(html, /<details>/); // лише 2 пройдених — нічого згортати
+  assert.match(html, /Очікувана доставка: <b>17 жовт\. 12:00<\/b>/);
+});
+
+test('rich list renders a table row per tracking', () => {
+  const html = listRich({ A1: { name: 'Starlink', headline: 'Прибула в депо 3', lastEventAt: '2026-10-16T11:37:43Z' }, B2: { notFound: true } }, 5, 'Europe/Kyiv');
+  assert.match(html, /<table bordered striped>/);
+  assert.match(html, /<b>Starlink<\/b><br><code>A1<\/code><\/td><td>Прибула в депо 3<\/td><td>16 жовт\. 14:37<\/td>/);
+  assert.match(html, /❓ <code>B2<\/code><\/td><td>не знайдено<\/td>/);
+  assert.match(html, /Активних: 2 &#183; інтервал 5 хв/);
+});
+
+test('plural', () => {
+  assert.equal(plural(1, 'крок', 'кроки', 'кроків'), 'крок');
+  assert.equal(plural(3, 'крок', 'кроки', 'кроків'), 'кроки');
+  assert.equal(plural(12, 'крок', 'кроки', 'кроків'), 'кроків');
+});

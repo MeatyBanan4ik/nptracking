@@ -42,6 +42,21 @@ export function createTelegram(token, { fetchImpl = fetch } = {}) {
     return last;
   }
 
+  // Rich Message (Bot API 10.1+). При будь-якій 4xx-помилці шлемо fallbackHtml звичайним sendMessage —
+  // повідомлення не має губитись через розмітку.
+  async function sendRich(chatId, html, fallbackHtml, extra = {}) {
+    try {
+      return await call('sendRichMessage', { chat_id: chatId, rich_message: { html, skip_entity_detection: true }, ...extra });
+    } catch (err) {
+      if (err.retryAfter) {
+        await sleep((err.retryAfter + 1) * 1000);
+        return sendRich(chatId, html, fallbackHtml, extra);
+      }
+      console.error(`[tg] sendRichMessage не вдалось (${err.message}), шлю звичайним текстом`);
+      return sendMessage(chatId, fallbackHtml ?? html.replace(/<[^>]+>/g, ''), extra);
+    }
+  }
+
   async function sendDocument(chatId, filename, content, caption) {
     const form = new FormData();
     form.append('chat_id', String(chatId));
@@ -72,7 +87,7 @@ export function createTelegram(token, { fetchImpl = fetch } = {}) {
     }
   }
 
-  return { call, sendMessage, sendDocument, poll };
+  return { call, sendMessage, sendRich, sendDocument, poll };
 }
 
 export function splitMessage(text, limit = 4096) {

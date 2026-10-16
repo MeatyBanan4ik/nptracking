@@ -61,3 +61,95 @@ export const HELP = [
   '/interval [хвилин] — показати або змінити інтервал опитування',
   '/raw &lt;номер&gt; — сира відповідь API (для налагодження)',
 ].join('\n');
+
+// ---------- Rich Messages (sendRichMessage, html) ----------
+// Структура: заголовок з назвою, поточний крок великим, «Далі» як чекліст без галочок,
+// пройдений маршрут згорнутий у <details>. Таблиці лише в /list.
+
+const placeOf = (e) => [e.place, e.division].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).join(', ');
+
+function stepItem(e, { checked, current = false }, tz) {
+  const where = placeOf(e);
+  const when = e.date ? fmtDate(e.date, tz) : '';
+  const meta = [where, when].filter(Boolean).map(esc).join(' &#183; ');
+  const text = current ? `<b>${esc(e.text)}</b>` : esc(e.text);
+  return `<li><input type="checkbox"${checked ? ' checked' : ''}>${text}${meta ? ` &mdash; <i>${meta}</i>` : ''}</li>`;
+}
+
+function titleRich(num, name, icon) {
+  return name
+    ? `<h3>${icon} ${esc(name)}</h3><p><code>${esc(num)}</code></p>`
+    : `<h3>${icon} <code>${esc(num)}</code></h3>`;
+}
+
+function routeRich(t, tz, { recent = 2 } = {}) {
+  const parts = [];
+  if (t.planned.length) {
+    parts.push('<h4>Далі</h4>');
+    parts.push(`<ul>${t.planned.map((e) => stepItem(e, { checked: false }, tz)).join('')}</ul>`);
+  }
+  const passed = [...t.actual].reverse(); // останній перший
+  if (passed.length) {
+    const head = passed.slice(0, recent);
+    const rest = passed.slice(recent);
+    parts.push('<h4>Пройдено</h4>');
+    parts.push(`<ul>${head.map((e, i) => stepItem(e, { checked: true, current: i === 0 }, tz)).join('')}</ul>`);
+    if (rest.length) {
+      parts.push(`<details><summary>Ще ${rest.length} ${plural(rest.length, 'крок', 'кроки', 'кроків')}</summary><ul>${rest.map((e) => stepItem(e, { checked: true }, tz)).join('')}</ul></details>`);
+    }
+  }
+  return parts.join('');
+}
+
+export function plural(n, one, few, many) {
+  const m10 = n % 10, m100 = n % 100;
+  if (m10 === 1 && m100 !== 11) return one;
+  if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return few;
+  return many;
+}
+
+function currentRich(t, tz) {
+  const e = t.last;
+  const meta = e ? [placeOf(e), e.date ? fmtDate(e.date, tz) : ''].filter(Boolean).map(esc).join(' &#183; ') : '';
+  const eta = t.scheduledDate && !t.delivered ? `<p>🏁 Очікувана доставка: <b>${fmtDate(t.scheduledDate, tz)}</b></p>` : '';
+  return `<h2>${esc(t.headline)}</h2>${meta ? `<p>${meta}</p>` : ''}${eta}`;
+}
+
+export function updateRich(num, name, t, tz) {
+  const icon = t.delivered ? '✅' : '📦';
+  const kind = t.delivered ? '<footer>Доставлено</footer>' : '<footer>Оновлення статусу</footer>';
+  return `${titleRich(num, name, icon)}${currentRich(t, tz)}<hr/>${routeRich(t, tz)}${kind}`;
+}
+
+export function statusRich(num, name, t, tz) {
+  const icon = t.delivered ? '✅' : '📦';
+  return `${titleRich(num, name, icon)}${currentRich(t, tz)}<hr/>${routeRich(t, tz, { recent: 3 })}`;
+}
+
+export function listRich(trackings, intervalMinutes, tz) {
+  const entries = Object.entries(trackings);
+  if (!entries.length) return `<h3>📭 Список порожній</h3><p>Надішли номер ТТН або <code>/add номер назва</code>.</p><footer>Інтервал опитування: ${intervalMinutes} хв</footer>`;
+  const rows = entries.map(([num, tr]) => {
+    const icon = tr.delivered ? '✅' : tr.notFound ? '❓' : '📦';
+    const what = tr.name ? `<b>${esc(tr.name)}</b><br><code>${esc(num)}</code>` : `<code>${esc(num)}</code>`;
+    const st = tr.headline ? esc(tr.headline) : (tr.notFound ? 'не знайдено' : '&mdash;');
+    const when = tr.lastEventAt ? esc(fmtDate(new Date(tr.lastEventAt), tz)) : '';
+    return `<tr><td>${icon} ${what}</td><td>${st}</td><td>${when}</td></tr>`;
+  });
+  const active = entries.filter(([, t]) => !t.delivered).length;
+  return `<h3>📦 Відправлення</h3><table bordered striped><tr><th>Що</th><th>Статус</th><th>Коли</th></tr>${rows.join('')}</table><footer>Активних: ${active} &#183; інтервал ${intervalMinutes} хв</footer>`;
+}
+
+export const HELP_RICH = [
+  '<h3>Nova Post трекер</h3>',
+  '<p>Надішли номер ТТН (можна з пробілами і назвою після) &mdash; додам у відстеження.</p>',
+  '<table bordered><tr><th>Команда</th><th>Що робить</th></tr>',
+  '<tr><td><code>/add номер [назва]</code></td><td>додати</td></tr>',
+  '<tr><td><code>/del номер</code></td><td>прибрати</td></tr>',
+  '<tr><td><code>/list</code></td><td>усі відправлення</td></tr>',
+  '<tr><td><code>/status номер</code></td><td>повний маршрут</td></tr>',
+  '<tr><td><code>/check</code></td><td>перевірити все зараз</td></tr>',
+  '<tr><td><code>/interval [хв]</code></td><td>показати або змінити інтервал</td></tr>',
+  '<tr><td><code>/raw номер</code></td><td>сира відповідь API</td></tr>',
+  '</table>',
+].join('');
